@@ -26,22 +26,20 @@ namespace WheelerPhotoParlour.Views
         private ResizeMode _previousResizeMode;
         private double _previousLeft, _previousTop, _previousWidth, _previousHeight;
 
+        // 快速切换选中项时先发起的加载可能后返回，用序号丢弃过期结果
+        private int _previewToken = 0;
+
         public MainWindow()
         {
             InitializeComponent();
             PhotoList.ItemsSource = _photos;
 
-            // 先加载配置再渲染界面，避免语言切换后重开闪现中文
             ConfigService.Load();
             LocalizationService.RestoreFromConfig();
-
-            CheckRuntime();
 
             LocalizationService.LanguageChanged += ApplyLocalizedText;
             ApplyLocalizedText();
         }
-
-        // ============ 本地化 ============
 
         private static string T(string key) => LocalizationService.T(key);
 
@@ -99,7 +97,6 @@ namespace WheelerPhotoParlour.Views
             }
         }
 
-        /// <summary>文件名 + 地点（如果有），方便核对地点解析是否成功。</summary>
         private static string BuildPhotoInfoText(PhotoItem item)
         {
             return string.IsNullOrWhiteSpace(item.LocationTitle)
@@ -107,28 +104,19 @@ namespace WheelerPhotoParlour.Views
                 : $"{item.FileName}　📍{item.LocationTitle}";
         }
 
-        /// <summary>游戏内时间填到第二行；没有就收起。</summary>
         private void ApplyMetaExtraText(PhotoItem item)
         {
-            var parts = new List<string>();
             if (item.GameDateTime.HasValue)
             {
-                parts.Add($"{T("GameDateTimeLabel")}：{item.GameDateTime.Value:yyyy-MM-dd HH:mm:ss}");
-            }
-
-            if (parts.Count == 0)
-            {
-                PhotoMetaExtraText.Visibility = Visibility.Collapsed;
-                PhotoMetaExtraText.Text = "";
+                PhotoMetaExtraText.Text = $"{T("GameDateTimeLabel")}：{item.GameDateTime.Value:yyyy-MM-dd HH:mm:ss}";
+                PhotoMetaExtraText.Visibility = Visibility.Visible;
             }
             else
             {
-                PhotoMetaExtraText.Text = string.Join("　", parts);
-                PhotoMetaExtraText.Visibility = Visibility.Visible;
+                PhotoMetaExtraText.Text = "";
+                PhotoMetaExtraText.Visibility = Visibility.Collapsed;
             }
         }
-
-        // ============ 全屏切换 ============
 
         private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
@@ -148,13 +136,12 @@ namespace WheelerPhotoParlour.Views
         {
             if (!_isFullScreen)
             {
-                // 记住原始窗口状态，退出时还原
                 _previousWindowState = WindowState;
                 _previousWindowStyle = WindowStyle;
                 _previousResizeMode = ResizeMode;
 
-                // 如果当前是最大化，先恢复Normal再取尺寸，否则会把最大化尺寸当成"正常"尺寸
-                // 导致退出全屏后点还原按钮时窗口变得巨大
+                // 最大化状态下 Width/Height 是最大化尺寸，先恢复 Normal 再记录，
+                // 否则退出全屏点还原时窗口会撑得比屏幕还大
                 if (_previousWindowState == WindowState.Maximized)
                 {
                     WindowState = WindowState.Normal;
@@ -165,13 +152,11 @@ namespace WheelerPhotoParlour.Views
                 _previousWidth = Width;
                 _previousHeight = Height;
 
-                // 进入全屏
                 WindowState = WindowState.Normal;
                 WindowStyle = WindowStyle.None;
                 ResizeMode = ResizeMode.NoResize;
 
-                // 用物理屏幕尺寸覆盖窗口，包含任务栏区域
-                // （Maximized只铺满工作区域，盖不住任务栏）
+                // 用物理屏幕尺寸而非 Maximized，后者铺不满任务栏区域
                 Left = 0;
                 Top = 0;
                 Width = SystemParameters.PrimaryScreenWidth;
@@ -197,50 +182,12 @@ namespace WheelerPhotoParlour.Views
             }
         }
 
-        // ============ 运行时检测 ============
-
-        private void CheckRuntime()
-        {
-            try
-            {
-                var runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
-                if (string.IsNullOrEmpty(runtime) || !runtime.Contains(".NET"))
-                {
-                    ShowRuntimeWarning();
-                }
-            }
-            catch { }
-        }
-
-        private void ShowRuntimeWarning()
-        {
-            var result = System.Windows.MessageBox.Show(
-                T("RuntimeWarningMessage"),
-                T("RuntimeWarningTitle"),
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-
-            if (result == MessageBoxResult.Yes)
-            {
-                try
-                {
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = "https://dotnet.microsoft.com/download/dotnet/8.0",
-                        UseShellExecute = true
-                    });
-                }
-                catch { }
-            }
-        }
-
-        // ============ 启动 / 关闭 ============
-
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
             StatusText.Text = T("StatusInitializing");
             LoadLogo();
             PhotoService.InitCache();
+            PhotoService.PruneCache(TimeSpan.FromDays(7));
 
             if (ConfigService.Config.FirstRun)
             {
@@ -291,8 +238,6 @@ namespace WheelerPhotoParlour.Views
             catch { }
         }
 
-        // ============ 加载照片 ============
-
         private async Task LoadPhotosAsync()
         {
             if (_isLoading) return;
@@ -300,7 +245,10 @@ namespace WheelerPhotoParlour.Views
 
             if (_isCheckMode) ExitCheckMode();
 
+            var previousSelection = PhotoList.SelectedItem as PhotoItem;
+
             StatusText.Text = T("StatusScanning");
+            PhotoList.SelectedItem = null;
             _photos.Clear();
 
             try
@@ -309,7 +257,6 @@ namespace WheelerPhotoParlour.Views
                 if (!Directory.Exists(sourcePath))
                 {
                     StatusText.Text = T("StatusSourceMissing");
-                    _isLoading = false;
                     ShowNoPhotosFoundDialog();
                     return;
                 }
@@ -322,32 +269,24 @@ namespace WheelerPhotoParlour.Views
                         .ToList();
                 });
 
-                PhotoService.InitCache();
+                var entries = await Task.Run(() => files.Select(PhotoService.LoadEntry).ToList());
 
-                foreach (var file in files)
+                foreach (var entry in entries)
                 {
-                    var cachePath = PhotoService.GetCachePath(file);
-                    if (!File.Exists(cachePath))
-                    {
-                        await Task.Run(() => PhotoService.ConvertToJpg(file, cachePath));
-                    }
-
-                    var meta = await Task.Run(() => PhotoService.ExtractMeta(file));
-
                     var item = new PhotoItem
                     {
-                        SourcePath = file,
-                        CachePath = cachePath,
-                        FileName = Path.GetFileName(file),
-                        FileSize = new FileInfo(file).Length,
-                        LocationTitle = meta.Title,
-                        GameDateTime = meta.GameDateTime,
-                        RealWorldDateTime = meta.RealWorldDateTime,
-                        CreatedTime = GetTrustworthyRealTime(file)
+                        SourcePath = entry.SourcePath,
+                        CachePath = entry.CachePath,
+                        FileName = Path.GetFileName(entry.SourcePath),
+                        FileSize = entry.FileSize,
+                        LocationTitle = entry.Meta.Title,
+                        GameDateTime = entry.Meta.GameDateTime,
+                        RealWorldDateTime = entry.Meta.RealWorldDateTime,
+                        CreatedTime = entry.CreatedTime
                     };
 
-                    _ = item.LoadThumbnailAsync();
                     _photos.Add(item);
+                    _ = item.LoadThumbnailAsync();
                 }
 
                 PhotoCountText.Text = string.Format(T("PhotoCountText"), _photos.Count);
@@ -355,10 +294,11 @@ namespace WheelerPhotoParlour.Views
                 ExportCheckedBtn.IsEnabled = _photos.Count > 0;
                 SelectAllCheck.IsChecked = false;
                 UpdateCheckedCountText();
+                StatusText.Text = T("StatusReady");
 
                 if (_photos.Count > 0)
                 {
-                    StatusText.Text = T("StatusReady");
+                    RestoreSelection(previousSelection);
                     System.Windows.MessageBox.Show(
                         string.Format(T("ScanSuccessTitle"), _photos.Count) + "\n\n" + T("ScanSuccessSubtitle"),
                         T("InfoTitle"),
@@ -367,7 +307,6 @@ namespace WheelerPhotoParlour.Views
                 }
                 else
                 {
-                    StatusText.Text = T("StatusReady");
                     ShowNoPhotosFoundDialog();
                 }
             }
@@ -375,31 +314,19 @@ namespace WheelerPhotoParlour.Views
             {
                 StatusText.Text = string.Format(T("StatusLoadFailedFormat"), ex.Message);
             }
-
-            _isLoading = false;
+            finally
+            {
+                _isLoading = false;
+            }
         }
 
-        /// <summary>
-        /// 获取文件的可信真实创建时间，优先用创建时间，不可用则退回最后写入时间。
-        /// </summary>
-        private static DateTime GetTrustworthyRealTime(string filePath)
+        private void RestoreSelection(PhotoItem? previous)
         {
-            try
-            {
-                var creationTime = File.GetCreationTime(filePath);
-                var lastWriteTime = File.GetLastWriteTime(filePath);
+            if (previous == null) return;
 
-                // 如果创建时间合理（不是默认值），优先使用
-                if (creationTime != default && creationTime.Year >= 2010)
-                    return creationTime;
-
-                // 否则退回到最后写入时间
-                if (lastWriteTime != default && lastWriteTime.Year >= 2010)
-                    return lastWriteTime;
-            }
-            catch { }
-
-            return File.GetCreationTime(filePath);
+            var match = _photos.FirstOrDefault(p =>
+                string.Equals(p.SourcePath, previous.SourcePath, StringComparison.OrdinalIgnoreCase));
+            if (match != null) PhotoList.SelectedItem = match;
         }
 
         private void ShowNoPhotosFoundDialog()
@@ -411,48 +338,12 @@ namespace WheelerPhotoParlour.Views
                 MessageBoxImage.Warning);
         }
 
-        // ============ 预览 ============
-
         private async void OnPhotoSelected(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            if (PhotoList.SelectedItem is PhotoItem item)
-            {
-                EmptyPanel.Visibility = Visibility.Collapsed;
-                PhotoPreview.Visibility = Visibility.Visible;
-                LoadingPanel.Visibility = Visibility.Visible;
+            var token = ++_previewToken;
+            var item = PhotoList.SelectedItem as PhotoItem;
 
-                BitmapImage? bitmap = null;
-                try
-                {
-                    bitmap = await PhotoService.LoadFullImageAsync(item.CachePath);
-                }
-                catch
-                {
-                    // 文件损坏，静默处理
-                }
-
-                LoadingPanel.Visibility = Visibility.Collapsed;
-
-                if (bitmap == null)
-                {
-                    PhotoPreview.Visibility = Visibility.Collapsed;
-                    EmptyPanel.Visibility = Visibility.Visible;
-                    System.Windows.MessageBox.Show(
-                        T("FileCorruptedTitle"),
-                        T("ErrorTitle"),
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                    return;
-                }
-
-                PhotoPreview.Source = bitmap;
-                ExportSelectedBtn.IsEnabled = true;
-                DeleteBtn.IsEnabled = true;
-                PhotoInfoText.Text = BuildPhotoInfoText(item);
-                PhotoSizeText.Text = item.FileSizeText;
-                ApplyMetaExtraText(item);
-            }
-            else
+            if (item == null)
             {
                 EmptyPanel.Visibility = Visibility.Visible;
                 PhotoPreview.Visibility = Visibility.Collapsed;
@@ -464,10 +355,43 @@ namespace WheelerPhotoParlour.Views
                 PhotoInfoText.Text = T("NoPhotoSelected");
                 PhotoSizeText.Text = "";
                 PhotoMetaExtraText.Visibility = Visibility.Collapsed;
+                return;
             }
-        }
 
-        // ============ 多选勾选 ============
+            EmptyPanel.Visibility = Visibility.Collapsed;
+            PhotoPreview.Visibility = Visibility.Visible;
+            LoadingPanel.Visibility = Visibility.Visible;
+
+            BitmapImage? bitmap = null;
+            try
+            {
+                bitmap = await PhotoService.LoadFullImageAsync(item.CachePath);
+            }
+            catch { }
+
+            if (token != _previewToken) return;
+
+            LoadingPanel.Visibility = Visibility.Collapsed;
+
+            if (bitmap == null)
+            {
+                PhotoPreview.Visibility = Visibility.Collapsed;
+                EmptyPanel.Visibility = Visibility.Visible;
+                System.Windows.MessageBox.Show(
+                    T("FileCorruptedTitle"),
+                    T("ErrorTitle"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            PhotoPreview.Source = bitmap;
+            ExportSelectedBtn.IsEnabled = true;
+            DeleteBtn.IsEnabled = true;
+            PhotoInfoText.Text = BuildPhotoInfoText(item);
+            PhotoSizeText.Text = item.FileSizeText;
+            ApplyMetaExtraText(item);
+        }
 
         private void OnSelectAllClick(object sender, RoutedEventArgs e)
         {
@@ -481,7 +405,6 @@ namespace WheelerPhotoParlour.Views
 
         private void OnThumbClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
         {
-            // 非勾选模式时，点击缩略图只切换预览，不处理勾选
             if (!_isCheckMode) return;
 
             if (sender is FrameworkElement element && element.DataContext is PhotoItem item)
@@ -489,14 +412,12 @@ namespace WheelerPhotoParlour.Views
                 item.IsSelected = !item.IsSelected;
                 UpdateCheckedCountText();
 
-                // 若未全部勾选，取消全选框
                 if (_photos.Count > 0 && _photos.Any(p => !p.IsSelected))
                 {
                     SelectAllCheck.IsChecked = false;
                 }
             }
 
-            // 勾选模式下点击只用于勾选，不切换预览
             e.Handled = true;
         }
 
@@ -507,8 +428,6 @@ namespace WheelerPhotoParlour.Views
                 ? string.Format(T("SelectedCountText"), checkedCount)
                 : "";
         }
-
-        // ============ 导出全部 ============
 
         private void OnExportAllClick(object sender, RoutedEventArgs e)
         {
@@ -523,8 +442,6 @@ namespace WheelerPhotoParlour.Views
                 ExportToFolder(_photos.ToList(), dialog.GroupByLocation, dialog.TimestampMode);
         }
 
-        // ============ 自选冲印 ============
-
         private void OnExportCheckedClick(object sender, RoutedEventArgs e)
         {
             if (!_isCheckMode)
@@ -533,7 +450,6 @@ namespace WheelerPhotoParlour.Views
                 return;
             }
 
-            // 已在勾选模式：退出并导出已勾选项
             var checkedPhotos = _photos.Where(p => p.IsSelected).ToList();
             ExitCheckMode();
 
@@ -556,7 +472,6 @@ namespace WheelerPhotoParlour.Views
             SelectAllCheck.Visibility = Visibility.Visible;
             StatusText.Text = T("CheckModeHint");
 
-            // 禁用其余按钮，避免误触
             ExportAllBtn.IsEnabled = false;
             ExportSelectedBtn.IsEnabled = false;
             DeleteBtn.IsEnabled = false;
@@ -571,7 +486,6 @@ namespace WheelerPhotoParlour.Views
             ExportCheckedBtn.Style = (Style)FindResource("AppButton");
             SelectAllCheck.Visibility = Visibility.Collapsed;
 
-            // 清空勾选，避免残留
             foreach (var photo in _photos)
             {
                 photo.IsSelected = false;
@@ -580,7 +494,6 @@ namespace WheelerPhotoParlour.Views
             UpdateCheckedCountText();
             StatusText.Text = T("StatusReady");
 
-            // 按各按钮原本的可用性条件还原，不一律设为true
             ExportAllBtn.IsEnabled = _photos.Count > 0;
             RefreshBtn.IsEnabled = true;
             SelectSourceBtn.IsEnabled = true;
@@ -589,12 +502,7 @@ namespace WheelerPhotoParlour.Views
             DeleteBtn.IsEnabled = hasPreviewSelection;
         }
 
-        // ============ 导出命名 ============
-
-        /// <summary>
-        /// 生成导出目标路径。命名格式"地点_时间.jpg"，地点解析失败回退为占位名。
-        /// 同批次内重名自动加 _2、_3 后缀防止覆盖。
-        /// </summary>
+        /// <summary>同批次内重名自动加 _2、_3 后缀，避免互相覆盖。</summary>
         private Dictionary<PhotoItem, string> BuildExportNames(List<PhotoItem> photos, bool groupByLocation, bool useZipSeparator, string timestampMode)
         {
             var unknownLabel = T("UnknownLocationFolder");
@@ -622,6 +530,15 @@ namespace WheelerPhotoParlour.Views
             return result;
         }
 
+        private static void ApplyCaptureTimestamp(string filePath, PhotoItem item, string timestampMode)
+        {
+            if (timestampMode != "RealTime") return;
+
+            if (item.RealWorldDateTime == null && item.CreatedTime == default) return;
+
+            try { File.SetCreationTime(filePath, item.GetExportTimestamp(timestampMode)); } catch { }
+        }
+
         private void ExportAsZip(List<PhotoItem> photos, bool groupByLocation, string timestampMode)
         {
             using var sfd = new SaveFileDialog
@@ -647,7 +564,6 @@ namespace WheelerPhotoParlour.Views
 
             try
             {
-                // 确保 ZIP 在 MessageBox 弹出前已关闭
                 using (var archive = ZipFile.Open(sfd.FileName, ZipArchiveMode.Create))
                 {
                     for (int i = 0; i < photos.Count; i++)
@@ -658,15 +574,22 @@ namespace WheelerPhotoParlour.Views
 
                         try
                         {
-                            archive.CreateEntryFromFile(item.CachePath, entryNameByItem[item]);
+                            var entry = archive.CreateEntryFromFile(item.CachePath, entryNameByItem[item]);
+
+                            // ZIP 条目时间戳只接受 1980–2107，越界会抛异常把这条误记成失败
+                            if (timestampMode == "RealTime" && (item.RealWorldDateTime != null || item.CreatedTime != default))
+                            {
+                                var stamp = item.GetExportTimestamp(timestampMode);
+                                if (stamp.Year >= 1980 && stamp.Year <= 2107)
+                                {
+                                    entry.LastWriteTime = new DateTimeOffset(stamp);
+                                }
+                            }
                             success++;
                         }
                         catch { fail++; }
                     }
                 }
-
-                // ZIP 已关闭，可以安全弹窗
-                ApplyRealCaptureTimestamp(photos, timestampMode, sfd.FileName);
 
                 StatusText.Text = T("StatusReady");
                 string zipSummary = LocalizationService.CurrentLanguage == AppLanguage.Chinese
@@ -739,13 +662,15 @@ namespace WheelerPhotoParlour.Views
                     var targetDir = Path.GetDirectoryName(target);
                     if (!string.IsNullOrEmpty(targetDir)) Directory.CreateDirectory(targetDir);
 
+                    // 不覆盖时跳过已存在的帧；直接 File.Copy 会抛异常，被记成导出失败
+                    if (!overwrite && File.Exists(target)) continue;
+
                     File.Copy(item.CachePath, target, overwrite);
+                    ApplyCaptureTimestamp(target, item, timestampMode);
                     success++;
                 }
                 catch { fail++; }
             }
-
-            ApplyRealCaptureTimestamp(photos, timestampMode, fbd.SelectedPath);
 
             StatusText.Text = T("StatusReady");
             string folderSummary = LocalizationService.CurrentLanguage == AppLanguage.Chinese
@@ -763,54 +688,10 @@ namespace WheelerPhotoParlour.Views
             }
         }
 
-        /// <summary>
-        /// 将真实拍摄时间写入导出文件的文件系统时间戳。
-        /// </summary>
-        private static void ApplyRealCaptureTimestamp(List<PhotoItem> photos, string timestampMode, string basePath)
-        {
-            if (timestampMode != "RealTime") return;
-
-            foreach (var item in photos)
-            {
-                var timestamp = GetTimestampForExport(item, timestampMode);
-                if (timestamp == null) continue;
-
-                try
-                {
-                    // ZIP导出时basePath是ZIP文件路径，无法设内部条目时间戳
-                    // 文件夹导出时basePath是目标文件夹
-                    if (Directory.Exists(basePath))
-                    {
-                        // 查找对应的导出文件
-                        var exportedFiles = Directory.GetFiles(basePath, "*.jpg", System.IO.SearchOption.AllDirectories);
-                        foreach (var exportedFile in exportedFiles)
-                        {
-                            var fi = new FileInfo(exportedFile);
-                            if (fi.CreationTime > DateTime.Now.AddMinutes(5)) continue;
-                            File.SetCreationTime(exportedFile, timestamp.Value);
-                            break;
-                        }
-                    }
-                }
-                catch { }
-            }
-        }
-
-        /// <summary>根据时间戳模式获取导出时间戳。</summary>
-        private static DateTime? GetTimestampForExport(PhotoItem item, string timestampMode)
-        {
-            if (timestampMode == "RealTime")
-            {
-                return item.RealWorldDateTime ?? item.CreatedTime;
-            }
-            return item.GameDateTime ?? item.CreatedTime;
-        }
-
         private void OnExportSelectedClick(object sender, RoutedEventArgs e)
         {
             if (PhotoList.SelectedItem is not PhotoItem item) return;
 
-            // 先弹出 ExportModeDialog（单帧模式），让用户选时间戳来源
             var dialog = new ExportModeDialog { Owner = this, IsSingleMode = true };
             if (dialog.ShowDialog() != true) return;
 
@@ -834,13 +715,7 @@ namespace WheelerPhotoParlour.Views
                 try
                 {
                     File.Copy(item.CachePath, sfd.FileName, true);
-
-                    // 如果用户选了真实世界时间，设置导出文件的创建时间
-                    var timestamp = GetTimestampForExport(item, dialog.TimestampMode);
-                    if (timestamp != null && dialog.TimestampMode == "RealTime")
-                    {
-                        try { File.SetCreationTime(sfd.FileName, timestamp.Value); } catch { }
-                    }
+                    ApplyCaptureTimestamp(sfd.FileName, item, dialog.TimestampMode);
 
                     System.Windows.MessageBox.Show(
                         T("ExportSuccessTitle") + "\n\n" + T("ExportSuccessSubtitle"),
@@ -879,7 +754,6 @@ namespace WheelerPhotoParlour.Views
                 MessageBoxImage.Warning);
         }
 
-        /// <summary>打开资源管理器并选中指定文件。</summary>
         private static void OpenExplorerAndSelectFile(string fullFilePath)
         {
             try
@@ -889,11 +763,9 @@ namespace WheelerPhotoParlour.Views
             }
             catch
             {
-                // 非Windows环境静默忽略
             }
         }
 
-        /// <summary>打开指定文件夹。</summary>
         private static void OpenExplorerFolder(string folderPath)
         {
             try
@@ -903,11 +775,8 @@ namespace WheelerPhotoParlour.Views
             }
             catch
             {
-                // 静默忽略
             }
         }
-
-        // ============ 删除单张 ============
 
         private void OnDeleteClick(object sender, RoutedEventArgs e)
         {
@@ -942,14 +811,10 @@ namespace WheelerPhotoParlour.Views
             }
         }
 
-        // ============ 自动扫描 / 重新扫描 ============
-
         private async void OnRefreshClick(object sender, RoutedEventArgs e)
         {
             await LoadPhotosAsync();
         }
-
-        // ============ 手动选择存档路径 ============
 
         private async void OnSelectSourceClick(object sender, RoutedEventArgs e)
         {

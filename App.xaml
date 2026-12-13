@@ -6,7 +6,6 @@
     <Application.Resources>
         <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 
-        <!-- 西部复古主题色 -->
         <Color x:Key="PrimaryColor">#8B1E1E</Color>
         <Color x:Key="PrimaryLightColor">#B22222</Color>
         <Color x:Key="PrimaryDarkColor">#5C1515</Color>
@@ -27,14 +26,12 @@
         <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}"/>
         <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}"/>
 
-        <!-- 窗口样式 -->
         <Style x:Key="AppWindow" TargetType="Window">
             <Setter Property="Background" Value="{StaticResource BackgroundBrush}"/>
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="FontFamily" Value="Segoe UI, Arial"/>
         </Style>
 
-        <!-- 超链接样式：可点击跳转浏览器的文字链接 -->
         <Style TargetType="Hyperlink">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
             <Setter Property="TextDecorations" Value="Underline"/>
@@ -45,7 +42,6 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 按钮样式 -->
         <Style x:Key="AppButton" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
@@ -81,7 +77,6 @@
             </Setter>
         </Style>
 
-        <!-- 主要按钮样式 -->
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource AppButton}">
             <Setter Property="Background" Value="{StaticResource PrimaryBrush}"/>
             <Setter Property="Template">
@@ -110,7 +105,6 @@
             </Setter>
         </Style>
 
-        <!-- 标题样式 -->
         <Style x:Key="TitleText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
             <Setter Property="FontSize" Value="24"/>
@@ -118,14 +112,12 @@
             <Setter Property="FontFamily" Value="Georgia, Segoe UI"/>
         </Style>
 
-        <!-- 卡片边框 -->
         <Style x:Key="CardBorder" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
             <Setter Property="BorderThickness" Value="2"/>
         </Style>
 
-        <!-- ListBox样式 -->
         <Style x:Key="AppListBox" TargetType="ListBox">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
@@ -136,7 +128,6 @@
             <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
         </Style>
 
-        <!-- ListBox项样式 -->
         <Style x:Key="AppListBoxItem" TargetType="ListBoxItem">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

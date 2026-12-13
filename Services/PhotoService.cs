@@ -3,25 +3,30 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 
 namespace WheelerPhotoParlour.Services
 {
-    /// <summary>PRDR 文件元数据。</summary>
     public class PhotoMetaInfo
     {
-        /// <summary>拍摄地点，解析失败为 null。</summary>
         public string? Title { get; set; }
-
-        /// <summary>游戏内世界时间，非文件创建时间。</summary>
         public DateTime? GameDateTime { get; set; }
-
-        /// <summary>真实世界拍摄时间，非文件创建时间。</summary>
         public DateTime? RealWorldDateTime { get; set; }
+    }
+
+    public sealed class PhotoEntry
+    {
+        public string SourcePath { get; init; } = "";
+        public string CachePath { get; init; } = "";
+        public long FileSize { get; init; }
+        public DateTime CreatedTime { get; init; }
+        public PhotoMetaInfo Meta { get; init; } = new();
     }
 
     public static class PhotoService
@@ -29,66 +34,111 @@ namespace WheelerPhotoParlour.Services
         private static readonly string CacheDir = Path.Combine(Path.GetTempPath(), "WheelerPhotoParlour", "Cache");
         private static readonly ConcurrentDictionary<string, BitmapImage> ThumbnailCache = new();
 
+        // 大量照片同时起任务会打满线程池，限定并发
+        private static readonly SemaphoreSlim ThumbGate = new(4);
+
         public static void InitCache()
         {
             Directory.CreateDirectory(CacheDir);
         }
 
-        public static void ClearCache()
-        {
-            ThumbnailCache.Clear();
-        }
-
-        public static string GetCachePath(string sourcePath)
-        {
-            return Path.Combine(CacheDir, Path.GetFileName(sourcePath) + ".jpg");
-        }
-
-        public static bool ConvertToJpg(string sourcePath, string cachePath)
+        public static void PruneCache(TimeSpan maxAge)
         {
             try
             {
-                var bytes = File.ReadAllBytes(sourcePath);
-                if (bytes.Length <= 300) return false;
-
-                var imageBytes = new byte[bytes.Length - 300];
-                Array.Copy(bytes, 300, imageBytes, 0, imageBytes.Length);
-                File.WriteAllBytes(cachePath, imageBytes);
-                return true;
+                var limit = DateTime.Now - maxAge;
+                foreach (var file in Directory.EnumerateFiles(CacheDir, "*.jpg"))
+                {
+                    if (File.GetLastWriteTime(file) < limit) File.Delete(file);
+                }
             }
-            catch
-            {
-                return false;
-            }
+            catch { }
         }
 
-        // ============ 元数据解析 ============
-        //
-        // PRDR 文件结构（已验证）：
-        //   [文件头] → "JPEG" + 长度 + JPEG图片数据
-        //   → "JSON" + 长度 + JSON（坐标/时间等）
-        //   → "TITL" + 长度 + UTF-8 地点名
-        //   → "JEND"（文件末尾）
+        public static void ClearCache() => ThumbnailCache.Clear();
 
-        // 缓冲区容量上限（真实样本：TITL=256，JSON=3072）
+        // 缓存名含源路径哈希与写入时间：同名不同目录的照片不会共用缓存，源文件被替换后旧缓存自动失效
+        public static string GetCachePath(string sourcePath)
+        {
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourcePath)))[..8];
+
+            long stamp = 0;
+            try { stamp = File.GetLastWriteTimeUtc(sourcePath).Ticks; } catch { }
+
+            return Path.Combine(CacheDir, $"{Path.GetFileNameWithoutExtension(sourcePath)}_{hash}_{stamp}.jpg");
+        }
+
+        public static PhotoEntry LoadEntry(string sourcePath)
+        {
+            var cachePath = GetCachePath(sourcePath);
+
+            byte[] bytes;
+            try { bytes = File.ReadAllBytes(sourcePath); }
+            catch { bytes = Array.Empty<byte>(); }
+
+            if (bytes.Length > 0 && !File.Exists(cachePath))
+            {
+                WriteJpegSlice(bytes, cachePath);
+            }
+
+            return new PhotoEntry
+            {
+                SourcePath = sourcePath,
+                CachePath = cachePath,
+                FileSize = bytes.Length,
+                CreatedTime = GetTrustworthyRealTime(sourcePath),
+                Meta = bytes.Length >= 16 ? ExtractMeta(bytes, Path.GetFileName(sourcePath)) : new PhotoMetaInfo()
+            };
+        }
+
+        // PRDR 文件结构："JPEG" + 长度 + 图片数据，随后 "JSON" + 长度 + JSON，
+        // 再 "TITL" + 长度 + UTF-8 地点名，以 "JEND" 结尾。
+
+        // 声明长度上限，真实样本 TITL=256、JSON=3072；超出视为解析跑偏
         private const int MaxDeclaredBufferBytes = 8192;
 
         private static readonly byte[] TitleMarker = Encoding.ASCII.GetBytes("TITL");
         private static readonly byte[] JsonMarker = Encoding.ASCII.GetBytes("JSON");
         private static readonly byte[] JpegMarker = Encoding.ASCII.GetBytes("JPEG");
+        private static readonly byte[] JpegSoi = { 0xFF, 0xD8, 0xFF };
 
         private static readonly Regex RealWorldDateTimeRegex = new(@"(\d{1,2})/(\d{1,2})/(\d{2,4})\s+(\d{1,2}):(\d{2}):(\d{2})", RegexOptions.Compiled);
 
-        public static PhotoMetaInfo ExtractMeta(string sourcePath)
+        /// <summary>截掉私有文件头只留 JPEG 数据。按 SOI 定位，找不到才退回实测的 300 字节偏移。</summary>
+        private static void WriteJpegSlice(byte[] bytes, string cachePath)
         {
-            var fileName = Path.GetFileName(sourcePath);
+            try
+            {
+                var start = FindMarker(bytes, JpegSoi, 0, Math.Min(bytes.Length, 4096));
+                if (start < 0) start = 300;
+                if (start >= bytes.Length) return;
+
+                File.WriteAllBytes(cachePath, bytes[start..]);
+            }
+            catch { }
+        }
+
+        private static DateTime GetTrustworthyRealTime(string filePath)
+        {
+            try
+            {
+                var creationTime = File.GetCreationTime(filePath);
+                if (creationTime != default && creationTime.Year >= 2010) return creationTime;
+
+                var lastWriteTime = File.GetLastWriteTime(filePath);
+                if (lastWriteTime != default && lastWriteTime.Year >= 2010) return lastWriteTime;
+            }
+            catch { }
+
+            return default;
+        }
+
+        private static PhotoMetaInfo ExtractMeta(byte[] bytes, string fileName)
+        {
             var result = new PhotoMetaInfo();
 
             try
             {
-                var bytes = File.ReadAllBytes(sourcePath);
-                if (bytes.Length < 16) return result;
-
                 result.Title = TryDecodeMarkerText(bytes, TitleMarker, fileName, "TITL(地点)");
                 result.GameDateTime = TryParseGameDateTime(bytes, fileName);
                 result.RealWorldDateTime = TryParseRealWorldDateTime(bytes, fileName);
@@ -101,12 +151,11 @@ namespace WheelerPhotoParlour.Services
             return result;
         }
 
-        /// <summary>搜索真实世界拍摄时间。在JPEG标记前的文件头区域用UTF-16LE解码，正则匹配日期。</summary>
+        /// <summary>真实世界时间以 UTF-16LE 存在文件头区，故只在 JPEG 标记之前搜索。</summary>
         private static DateTime? TryParseRealWorldDateTime(byte[] bytes, string fileName)
         {
             try
             {
-                // 找 JPEG 标记，确定图片数据起始
                 var jpegIndex = FindMarker(bytes, JpegMarker, 0, bytes.Length);
                 if (jpegIndex < 0)
                 {
@@ -114,10 +163,7 @@ namespace WheelerPhotoParlour.Services
                     return null;
                 }
 
-                // 搜索范围：文件头到 JPEG 标记之前
                 var searchEnd = Math.Min(jpegIndex, bytes.Length);
-
-                // UTF-16LE 解码搜索区域
                 var headerText = Encoding.Unicode.GetString(bytes, 0, searchEnd);
 
                 var match = RealWorldDateTimeRegex.Match(headerText);
@@ -130,7 +176,6 @@ namespace WheelerPhotoParlour.Services
                 var month = int.Parse(match.Groups[1].Value);
                 var day = int.Parse(match.Groups[2].Value);
                 var year = int.Parse(match.Groups[3].Value);
-                // 两位年份补全为四位
                 if (year < 100) year += 2000;
                 var hour = int.Parse(match.Groups[4].Value);
                 var minute = int.Parse(match.Groups[5].Value);
@@ -147,7 +192,6 @@ namespace WheelerPhotoParlour.Services
             }
         }
 
-        /// <summary>查找4字节标记，按"标记+4字节长度+缓冲区"解码文本。</summary>
         private static string? TryDecodeMarkerText(byte[] bytes, byte[] marker, string fileName, string label)
         {
             var markerIndex = FindMarker(bytes, marker, 0, bytes.Length);
@@ -185,7 +229,6 @@ namespace WheelerPhotoParlour.Services
             return candidate;
         }
 
-        /// <summary>解析JSON标记后的游戏内世界时间（time字段）。</summary>
         private static DateTime? TryParseGameDateTime(byte[] bytes, string fileName)
         {
             var markerIndex = FindMarker(bytes, JsonMarker, 0, bytes.Length);
@@ -237,24 +280,19 @@ namespace WheelerPhotoParlour.Services
             }
         }
 
-        /// <summary>UTF-8解码字节并做合理性校验，不合法返回null。</summary>
         private static string? DecodeAndSanitizeText(byte[] bytes, int start, int length)
         {
             try
             {
-                // 截断到第一个\0，避免填充字节混入
                 var nullIndex = Array.IndexOf<byte>(bytes, 0, start, length);
                 var actualLen = nullIndex >= 0 ? nullIndex - start : length;
-                if (actualLen <= 0) return null; // 空缓冲区属于正常情况
+                if (actualLen <= 0) return null;
 
                 var text = Encoding.UTF8.GetString(bytes, start, actualLen).Trim();
                 if (string.IsNullOrWhiteSpace(text)) return null;
 
-                // 合理性校验：至少要有一个"字母类"字符（覆盖中文/英文/大多数语言），
-                // 否则很可能是解析偏移算错了，读到了一堆乱码或二进制噪音
+                // 无字母（覆盖中英文）或含控制字符，说明长度字段偏移算错，读到了填充或二进制噪音
                 if (!text.Any(c => char.IsLetter(c))) return null;
-
-                // 过滤掉控制字符（正常文本不会包含），出现的话基本可以判定解析跑偏了
                 if (text.Any(c => char.IsControl(c))) return null;
 
                 return text;
@@ -280,7 +318,6 @@ namespace WheelerPhotoParlour.Services
             return -1;
         }
 
-        /// <summary>清洗字符串为安全文件名，去掉非法字符、收紧空格、限制长度。</summary>
         public static string SanitizeForFileSystem(string input, int maxLength = 40)
         {
             if (string.IsNullOrWhiteSpace(input)) return "";
@@ -293,7 +330,6 @@ namespace WheelerPhotoParlour.Services
             }
 
             var cleaned = sb.ToString().Trim().TrimEnd('.', ' ');
-            // 收紧连续空格
             while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
 
             if (cleaned.Length > maxLength) cleaned = cleaned.Substring(0, maxLength).TrimEnd();
@@ -309,6 +345,7 @@ namespace WheelerPhotoParlour.Services
             if (ThumbnailCache.TryGetValue(key, out var cached))
                 return cached;
 
+            await ThumbGate.WaitAsync();
             try
             {
                 var bitmap = await Task.Run(() =>
@@ -331,6 +368,10 @@ namespace WheelerPhotoParlour.Services
             catch
             {
                 return null;
+            }
+            finally
+            {
+                ThumbGate.Release();
             }
         }
 

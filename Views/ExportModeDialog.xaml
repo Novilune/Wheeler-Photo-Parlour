@@ -31,7 +31,6 @@
                       Margin="0,15,0,0" Content="按拍摄地点分类整理"
                       ToolTip="把同一地点拍的照片归到同一个文件夹里"/>
 
-            <!-- 时间戳来源选择 -->
             <TextBlock x:Name="TimestampLabel" Foreground="{StaticResource TextSecondaryBrush}" FontSize="13"
                        Margin="0,20,0,8" Text="时间戳来源"/>
             <StackPanel Margin="0,0,0,0">

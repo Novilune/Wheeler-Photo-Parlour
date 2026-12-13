@@ -4,7 +4,6 @@ using System.Text.Json;
 
 namespace WheelerPhotoParlour.Services
 {
-    /// <summary>应用设置读写，JSON持久化。</summary>
     public static class ConfigService
     {
         private static readonly string SettingsFolder = Path.Combine(
@@ -48,7 +47,6 @@ namespace WheelerPhotoParlour.Services
             }
             catch
             {
-                // 设置文件损坏时保留默认值
             }
         }
 
@@ -62,20 +60,14 @@ namespace WheelerPhotoParlour.Services
             }
             catch
             {
-                // 写入失败静默忽略
             }
         }
     }
 
     public class AppConfig
     {
-        /// <summary>是否首次启动。</summary>
         public bool FirstRun { get; set; } = true;
-
-        /// <summary>照片存档路径。</summary>
         public string SourcePath { get; set; } = "";
-
-        /// <summary>界面语言："zh" / "en"。</summary>
         public string Language { get; set; } = "zh";
     }
 }

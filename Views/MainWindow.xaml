@@ -15,7 +15,6 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部标题栏 -->
         <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" 
                 BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="0,0,0,3" Padding="15,10">
             <Grid>
@@ -25,7 +24,6 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Logo和标题 -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
                     <Image x:Name="LogoImage" Width="32" Height="32" Margin="0,0,10,0"
                            RenderOptions.BitmapScalingMode="HighQuality"
@@ -33,7 +31,6 @@
                     <TextBlock x:Name="AppTitleText" Style="{StaticResource TitleText}" Text="惠勒照相馆" VerticalAlignment="Center"/>
                 </StackPanel>
 
-                <!-- 语言切换 + 关于按钮：固定最小宽度，避免被挤没 -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button x:Name="LangBtn" Content="EN" MinWidth="50" Padding="14,8"
                             Style="{StaticResource AppButton}" Click="OnLangClick" Margin="0,0,10,0"/>
@@ -43,7 +40,6 @@
             </Grid>
         </Border>
 
-        <!-- 主内容区域 -->
         <Grid Grid.Row="1" Margin="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280" MinWidth="200"/>
@@ -51,7 +47,6 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- 左侧照片列表 -->
             <Border Grid.Column="0" Style="{StaticResource CardBorder}" Margin="0,0,5,0">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -59,7 +54,6 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- 列表标题 -->
                     <Border Grid.Row="0" Background="{StaticResource PrimaryBrush}" Padding="10,8">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -75,7 +69,6 @@
                         </Grid>
                     </Border>
 
-                    <!-- 照片列表 -->
                     <ListBox Grid.Row="1" x:Name="PhotoList" 
                              Style="{StaticResource AppListBox}"
                              ItemContainerStyle="{StaticResource AppListBoxItem}"
@@ -94,10 +87,8 @@
                                                Width="240" Height="135" 
                                                Stretch="UniformToFill"
                                                RenderOptions.BitmapScalingMode="LowQuality"/>
-                                        <!-- 勾选高亮边框：仅在已勾选时显示 -->
                                         <Border BorderBrush="{StaticResource AccentBrush}" BorderThickness="4"
                                                 Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                                        <!-- 勾选标记：仅在已勾选时显示 -->
                                         <Border Background="{StaticResource AccentBrush}" CornerRadius="10"
                                                 Width="26" Height="26"
                                                 HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -119,10 +110,8 @@
                 </Grid>
             </Border>
 
-            <!-- 分隔线 -->
             <Border Grid.Column="1" Width="3" Background="{StaticResource PrimaryBrush}" Margin="5,0"/>
 
-            <!-- 右侧预览区域 -->
             <Border Grid.Column="2" Style="{StaticResource CardBorder}" Margin="5,0,0,0">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -130,10 +119,8 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- 预览 -->
                     <Border Grid.Row="0" Background="{StaticResource BackgroundBrush}" Margin="5">
                         <Grid>
-                            <!-- 空状态 -->
                             <StackPanel x:Name="EmptyPanel" 
                                         VerticalAlignment="Center" HorizontalAlignment="Center">
                                 <TextBlock Text="📷" FontSize="64" HorizontalAlignment="Center" 
@@ -143,7 +130,6 @@
                                            FontSize="16" HorizontalAlignment="Center" Margin="0,10,0,0"/>
                             </StackPanel>
 
-                            <!-- 加载中 -->
                             <StackPanel x:Name="LoadingPanel" 
                                         VerticalAlignment="Center" HorizontalAlignment="Center"
                                         Visibility="Collapsed">
@@ -151,14 +137,12 @@
                                            Foreground="{StaticResource AccentBrush}" FontSize="16"/>
                             </StackPanel>
 
-                            <!-- 图片预览 -->
                             <Image x:Name="PhotoPreview" Stretch="Uniform"
                                    RenderOptions.BitmapScalingMode="HighQuality"
                                    Visibility="Collapsed"/>
                         </Grid>
                     </Border>
 
-                    <!-- 当前照片信息 -->
                     <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" 
                             BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="0,2,0,0" Padding="10">
                         <StackPanel>
@@ -181,11 +165,9 @@
             </Border>
         </Grid>
 
-        <!-- 底部工具栏：分两行，避免按钮和状态文字互相挤压 -->
         <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" 
                 BorderBrush="{StaticResource PrimaryBrush}" BorderThickness="0,3,0,0" Padding="15,10">
             <StackPanel>
-                <!-- 第一行：照片计数 + 状态文字 -->
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -205,7 +187,6 @@
                                Text="镜头已擦亮，恭候您的差遣"/>
                 </Grid>
 
-                <!-- 第二行：操作按钮，自动换行避免溢出 -->
                 <WrapPanel Orientation="Horizontal">
                     <Button x:Name="ExportAllBtn" Content="📦 打包付梓" MinWidth="120"
                             ToolTip="打包付梓，批量冲印（批量导出选中的照片）"

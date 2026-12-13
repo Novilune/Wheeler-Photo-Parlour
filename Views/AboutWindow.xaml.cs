@@ -29,7 +29,7 @@ namespace WheelerPhotoParlour.Views
 
             Title = T("AboutWindowTitle");
             TitleTextBlock.Text = T("AppTitle");
-            VersionTextBlock.Text = "Version 1.1.0";
+            VersionTextBlock.Text = $"Version {typeof(AboutWindow).Assembly.GetName().Version?.ToString(3)}";
 
             DesignLabelText.Text = isChinese ? "项目发起与设计：" : "Concept & Design:";
             CodeHostLabelText.Text = isChinese ? "代码托管：" : "Code Hosting:";
@@ -40,7 +40,7 @@ namespace WheelerPhotoParlour.Views
 
             DisclaimerHeaderText.Text = isChinese ? "免责声明" : "Disclaimer";
             DisclaimerBodyText.Text = T("AboutDisclaimer");
-            CopyrightText.Text = "© 2026 UEPN & Novilune. Licensed under the GNU General Public License v3.0.";
+            CopyrightText.Text = "© 2026 Novilune. Licensed under the GNU General Public License v3.0.";
 
             OkBtn.Content = T("AboutOkBtn");
         }
@@ -66,7 +66,6 @@ namespace WheelerPhotoParlour.Views
             catch { }
         }
 
-        /// <summary>点击链接时用系统默认浏览器打开。</summary>
         private void OnHyperlinkRequestNavigate(object sender, RequestNavigateEventArgs e)
         {
             try
@@ -79,7 +78,6 @@ namespace WheelerPhotoParlour.Views
             }
             catch
             {
-                // 调起浏览器失败，静默忽略
             }
 
             e.Handled = true;
