@@ -10,7 +10,7 @@ A vintage-styled photo browser and exporter for Red Dead Redemption 2 players
 [![.NET](https://img.shields.io/badge/.NET-8.0-blue.svg)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey.svg)](https://www.microsoft.com/windows)
 
-[中文文档](README.md) · [Download](https://github.com/UEPN/Wheeler-Photo-Parlour/releases) · [Report Issue](https://github.com/UEPN/Wheeler-Photo-Parlour/issues)
+[中文文档](README.md) · [Download](https://github.com/Novilune/Wheeler-Photo-Parlour/releases) · [Report Issue](https://github.com/Novilune/Wheeler-Photo-Parlour/issues)
 
 </div>
 
@@ -56,14 +56,14 @@ Main Window Preview
 
 ### Download Release (Recommended)
 
-1. Download from [Releases](https://github.com/UEPN/Wheeler-Photo-Parlour/releases)
+1. Download from [Releases](https://github.com/Novilune/Wheeler-Photo-Parlour/releases)
 2. Install [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 3. Double-click to run
 
 ### Build from Source
 
 ```bash
-git clone https://github.com/UEPN/Wheeler-Photo-Parlour.git
+git clone https://github.com/Novilune/Wheeler-Photo-Parlour.git
 cd Wheeler-Photo-Parlour/WheelerPhotoParlour
 dotnet build
 
@@ -139,7 +139,7 @@ See [LICENSE](LICENSE) or the [official GNU GPLv3 text](https://www.gnu.org/lice
 
 ## Credits
 
-- **Concept & Design**: [Novilune](https://github.com/UEPN)
+- **Concept & Design**: [Novilune](https://github.com/Novilune)
 - **Game**: Red Dead Redemption 2 by Rockstar Games
 - **Inspiration**: Wheeler, Rawson and Co.
 
@@ -147,7 +147,7 @@ See [LICENSE](LICENSE) or the [official GNU GPLv3 text](https://www.gnu.org/lice
 
 ## Feedback & Support
 
-For questions or suggestions, please [open an Issue](https://github.com/UEPN/Wheeler-Photo-Parlour/issues).
+For questions or suggestions, please [open an Issue](https://github.com/Novilune/Wheeler-Photo-Parlour/issues).
 
 ---
 
