@@ -10,7 +10,7 @@
 [![.NET](https://img.shields.io/badge/.NET-8.0-blue.svg)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey.svg)](https://www.microsoft.com/windows)
 
-[English](README_EN.md) · [下载](https://github.com/UEPN/Wheeler-Photo-Parlour/releases) · [反馈问题](https://github.com/UEPN/Wheeler-Photo-Parlour/issues)
+[English](README_EN.md) · [下载](https://github.com/Novilune/Wheeler-Photo-Parlour/releases) · [反馈问题](https://github.com/Novilune/Wheeler-Photo-Parlour/issues)
 
 </div>
 
@@ -56,7 +56,7 @@
 
 ### 方式一：下载发布版（推荐）
 
-1. 从 [Releases](https://github.com/UEPN/Wheeler-Photo-Parlour/releases) 页面下载最新版本
+1. 从 [Releases](https://github.com/Novilune/Wheeler-Photo-Parlour/releases) 页面下载最新版本
 2. 确保已安装 [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 3. 双击运行即可
 
@@ -139,7 +139,7 @@ dotnet publish -c Release
 
 ## 制作人员
 
-- **项目发起与设计**: [Novilune](https://github.com/UEPN)
+- **项目发起与设计**: [Novilune](https://github.com/Novilune)
 - **游戏**: Red Dead Redemption 2 by Rockstar Games
 - **灵感来源**: Wheeler, Rawson and Co.
 
@@ -147,7 +147,7 @@ dotnet publish -c Release
 
 ## 反馈与支持
 
-如有问题或建议，请在 [GitHub Issues](https://github.com/UEPN/Wheeler-Photo-Parlour/issues) 提交。
+如有问题或建议，请在 [GitHub Issues](https://github.com/Novilune/Wheeler-Photo-Parlour/issues) 提交。
 
 ---
 
