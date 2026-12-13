@@ -46,9 +46,9 @@ Main Window Preview
 ## Requirements
 
 - **OS**: Windows 10 / 11 (64-bit)
-- **Runtime**: [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- **Runtime**: [.NET 8.0 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-> The app checks runtime on startup and guides you to download if missing.
+> The .NET 8.0 Desktop Runtime is required before running. If it is missing, Windows reports the missing runtime when you launch the app.
 
 ---
 
@@ -57,21 +57,18 @@ Main Window Preview
 ### Download Release (Recommended)
 
 1. Download from [Releases](https://github.com/Novilune/Wheeler-Photo-Parlour/releases)
-2. Install [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+2. Install [.NET 8.0 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 3. Double-click to run
 
 ### Build from Source
 
 ```bash
 git clone https://github.com/Novilune/Wheeler-Photo-Parlour.git
-cd Wheeler-Photo-Parlour/WheelerPhotoParlour
+cd Wheeler-Photo-Parlour
 dotnet build
-
-# Or publish as single-file exe
-dotnet publish -c Release
 ```
 
-Output will be in `bin/Release/net8.0-windows/win-x64/publish/`.
+Output will be in `bin/Release/net8.0-windows/win-x64/`.
 
 ---
 
@@ -93,15 +90,26 @@ Output will be in `bin/Release/net8.0-windows/win-x64/publish/`.
 ## Technical Notes
 
 - **Framework**: WPF (.NET 8.0 Windows)
-- **Photo Format**: RDR2's `.PRDR` files are custom format (300-byte game header + standard JPEG data)
-- **Conversion**: Skip first 300 bytes to extract JPEG — no third-party image libraries needed
+- **Photo Format**: RDR2's `.PRDR` files are a custom format (private header + standard JPEG data)
+- **Conversion**: Locate the JPEG start marker and slice out the image data — no third-party image libraries needed
 - **Metadata Parsing**: Extracts location (TITL), in-game time (JSON) and real-world capture time from PRDR files
-- **Caching**: Thumbnails use memory + file cache, no re-conversion on second launch
+- **Caching**: Thumbnails use memory + file cache, no re-conversion on second launch; cache entries are keyed by source path and pruned after 7 days
 - **Async Loading**: All image operations run on background threads, UI stays responsive
 
 ---
 
 ## Changelog
+
+### v1.2.0
+
+- Each photo is read from disk only once, reducing I/O
+- Thumbnail decoding is rate-limited, staying smooth with large collections
+- Temporary cache entries older than 7 days are pruned automatically
+- The previously selected photo is restored after rescanning
+- Same-named photos no longer share thumbnails
+- Preview no longer shows the wrong photo when switching quickly
+- Repository and copyright info in the About window updated to Novilune
+- Version number is read from the assembly
 
 ### v1.1.0
 

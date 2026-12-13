@@ -46,9 +46,9 @@
 ## 系统要求
 
 - **操作系统**: Windows 10 / 11 (64-bit)
-- **运行环境**: [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- **运行环境**: [.NET 8.0 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 
-> 程序启动时会自动检测运行环境，若缺失会引导您前往下载页面。
+> 需先安装 .NET 8.0 Desktop Runtime。若未安装，系统会提示缺少运行环境。
 
 ---
 
@@ -57,21 +57,18 @@
 ### 方式一：下载发布版（推荐）
 
 1. 从 [Releases](https://github.com/Novilune/Wheeler-Photo-Parlour/releases) 页面下载最新版本
-2. 确保已安装 [.NET 8.0 Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+2. 确保已安装 [.NET 8.0 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 3. 双击运行即可
 
 ### 方式二：自行编译
 
 ```bash
-git clone https://github.com/UEPN/Wheeler-Photo-Parlour.git
-cd Wheeler-Photo-Parlour/WheelerPhotoParlour
+git clone https://github.com/Novilune/Wheeler-Photo-Parlour.git
+cd Wheeler-Photo-Parlour
 dotnet build
-
-# 或发布为单文件
-dotnet publish -c Release
 ```
 
-编译产物位于 `bin/Release/net8.0-windows/win-x64/publish/` 目录。
+编译产物位于 `bin/Release/net8.0-windows/win-x64/` 目录。
 
 ---
 
@@ -93,15 +90,26 @@ dotnet publish -c Release
 ## 技术细节
 
 - **框架**: WPF (.NET 8.0 Windows)
-- **照片格式**: RDR2 的 `.PRDR` 文件为自定义格式（前 300 字节为游戏头 + 标准 JPEG 数据）
-- **转换原理**: 跳过前 300 字节即可提取 JPEG，无需第三方图片库
+- **照片格式**: RDR2 的 `.PRDR` 文件为自定义格式（私有文件头 + 标准 JPEG 数据）
+- **转换原理**: 定位 JPEG 起始标记后截取图片数据，无需第三方图片库
 - **元数据解析**: 从 PRDR 文件中解析拍摄地点（TITL）、游戏内时间（JSON）和真实拍摄时间
-- **缓存机制**: 缩略图采用内存缓存 + 文件缓存，二次打开无需重新转换
+- **缓存机制**: 缩略图采用内存缓存 + 文件缓存，二次打开无需重新转换；缓存按源文件路径区分，超过 7 天自动清理
 - **异步加载**: 所有图片加载操作均在后台线程执行，UI 响应流畅
 
 ---
 
 ## 更新日志
+
+### v1.2.0
+
+- 每张照片只读取一次文件，减少磁盘 I/O
+- 缩略图加载限流，照片较多时不卡顿
+- 临时缓存超过 7 天自动清理
+- 重新扫描后自动保留原来选中的照片
+- 减少同名照片缩略图互相串图的情况
+- 快速切换照片时预览不再显示错图
+- 关于窗口的代码托管地址与版权信息更新为 Novilune
+- 版本号统一从程序集读取
 
 ### v1.1.0
 
